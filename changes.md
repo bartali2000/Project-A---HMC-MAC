@@ -40,3 +40,7 @@ Added [PairingVault](model/pairing_vault.cpp) and its [interface](model/pairing_
 
 Registered a [CTest case](tests/test_operand_pairing.cpp) in CMakeLists.txt for the ten-pair hand trace, stalled output, a second request, delayed host input, and 128 pairs across mismatched group and block boundaries.
 Verification: all four CTest suites passed in Debug, Release and Debug with address and undefined-behavior sanitizers.
+
+## 2026-12-07 · Decision approval rule
+
+Updated AGENTS.md at the students’ request to require explicit approval for new architecture and software design choices. Present the options and ask a concrete question before implementation so the students own the decisions. Reviewed the rule and checked the documentation diff.

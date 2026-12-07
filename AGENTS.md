@@ -1,5 +1,7 @@
 # Working agreement
 
+Ask the students before making any new architecture or software design decision, including choices about APIs, behavior, dependencies and implementation strategy. Explain the options and their trade-offs briefly, give a recommendation, and ask a concrete question. Wait for explicit approval before implementing the choice. Record the approved decision in docs/decisions.md. Continue routine work covered by an existing decision.
+
 Teach and discuss engineering choices in concise, simple English. Explain new terms before using them. Ask concrete questions with Alon and Bar together. Write code, comments, documentation and commits in English. Explain hardware roles and verify milestones by building and testing. Report actual outcomes and retain failures. Never push, merge or rewrite history without explicit approval.
 
 Read available requirements, decision records, project instructions and open questions first. Newer explicitly approved decisions take precedence over older snapshots. Label paper claims, upstream observations, approved requirements, provisional assumptions and proposals separately. Keep the decision log and supervisor questions current. Never infer approval from an experiment.
