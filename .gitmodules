@@ -1,0 +1,3 @@
+[submodule "third_party/hmc-mac"]
+	path = third_party/hmc-mac
+	url = https://github.com/estwings57/HMC-MAC
