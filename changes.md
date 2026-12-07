@@ -33,3 +33,10 @@ Moved the checkout and its local Git history to ~/Desktop/Project-A---HMC-MAC at
 ## 2026-12-07 · Project handoff log
 
 Created this history and updated [the working agreement](AGENTS.md) at the student’s request. Future contributors should read the log first and append a dated entry with every project change so a later chat can explain the code and its rationale.
+
+## 2026-12-07 · Single-vault operand pairing
+
+Added [PairingVault](model/pairing_vault.cpp) and its [interface](model/pairing_vault.hpp) around the existing reader. It holds one host group and one memory block, matches signed words in order, and advances only when the consumer accepts the pairs. The request length excludes padding. Buffer sizes follow the approved first experiment. The software grouping convention is recorded in docs/decisions.md. MAC arithmetic and timing are still separate.
+
+Registered a [CTest case](tests/test_operand_pairing.cpp) in CMakeLists.txt for the ten-pair hand trace, stalled output, a second request, delayed host input, and 128 pairs across mismatched group and block boundaries.
+Verification: all four CTest suites passed in Debug, Release and Debug with address and undefined-behavior sanitizers.
