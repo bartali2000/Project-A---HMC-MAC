@@ -19,3 +19,11 @@ if(BUILD_TESTING)
   add_test(NAME python_oracle COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/python_oracle.py" $<TARGET_FILE:test_arithmetic_reference>)
 endif()
+
+add_library(single_vault model/single_vault.cpp)
+target_include_directories(single_vault PUBLIC model)
+if(BUILD_TESTING)
+  add_executable(test_single_vault tests/test_single_vault.cpp)
+  target_link_libraries(test_single_vault PRIVATE single_vault)
+  add_test(NAME single_vault COMMAND test_single_vault)
+endif()

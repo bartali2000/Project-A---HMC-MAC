@@ -20,3 +20,22 @@ Four independent vaults initially, parameterizable in number, each have four mul
 Review proposal: first drive one vault directly with aligned block reads, a scripted sequence of positive response delays and one outstanding read. This makes first/last accepted edges and stalls hand-checkable. A bank-aware scheduler captures row hits and conflicts but needs a bank map and timing policy. Multiple in-flight reads expose overlap but require identity and ordering rules. Defer global mapping until single-vault tests pass. Compare block-striped vaults (early parallelism) with bank-low mapping (local bank interleaving). For the datapath compare serialized reduction (fewer adders, longer service) with a balanced tree (more adders, potential faster issue, accumulator feedback still limits II). Recommend configurable latency and II, and withholding a topology decision until cycle traces and synthesis evidence exist.
 
 Proposed edge contract: transfers occur when valid and ready are sampled high together. Stalled payload stays stable. Data produced on an edge is visible in the next state. After approval, hand-trace one partial beat, two blocks with unequal delays, and output backpressure. Record accept, issue, memory return, MAC retirement and final consumption separately.
+
+## Implemented single-vault read experiment
+
+SingleVault::start supplies an aligned byte address and a word count from the test driver. SingleVault::step samples one clock edge. The controller tracks the current address and remaining words. The external memory is an immutable array plus one scripted delay per block. A pending block represents the memory port holding a response until accepted. A final partial block carries its valid word count for later pairing. The memory image must cover the whole fetched block. The word count and driver calls are software interfaces.
+
+Hand trace for ten words starting at byte 32, eight words per block, read delays two and one:
+
+| Edge | Read issued | Response visible | Sink accepts | Request done |
+|---|---|---|---|---|
+| 0 | 32 | — | — | No |
+| 1 | — | — | — | No |
+| 2, 3 | — | 32, eight valid words | No | No |
+| 4 | — | 32, same data | Yes | No |
+| 5 | 64 | — | — | No |
+| 6 | — | 64, two valid words | No | No |
+| 7 | — | 64, same data | Yes | Yes |
+| 8 | — | — | — | No |
+
+Completion here means the sink accepted the last memory block. The MAC datapath will have its own retirement event.
