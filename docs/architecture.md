@@ -39,3 +39,5 @@ Hand trace for ten words starting at byte 32, eight words per block, read delays
 | 8 | — | — | — | No |
 
 Completion here means the sink accepted the last memory block. The MAC datapath will have its own retirement event.
+
+SingleVault combines the test memory and read controller. Its clock and scripted-delay cursor advance across requests. PairingVault samples host and block availability before each edge. A group emptied on that edge can refill on the next edge. On an output stall both word positions stay fixed. The reader's finished flag denotes acceptance of the last memory block. The pairing unit's finished flag denotes acceptance of the last valid pair group. The arithmetic reference runs separately.

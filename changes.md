@@ -44,3 +44,10 @@ Verification: all four CTest suites passed in Debug, Release and Debug with addr
 ## 2026-12-07 · Decision approval rule
 
 Updated AGENTS.md at the students’ request to require explicit approval for new architecture and software design choices. Present the options and ask a concrete question before implementation so the students own the decisions. Reviewed the rule and checked the documentation diff.
+
+## 2026-12-07 · Stabilization review from 49931204d957ae1ff8380da0177d4aa8f964b49e
+
+* Reliability corrections: scripts/upstream_sweep.py bounds each run to 60 seconds, reports count and diagnostics, and rejects malformed fields and inconsistent completed samples. A new repeat returned four rows then aborted at count 5, as recorded in docs/upstream.md. The researchers' code, license, pin and historical CSV were preserved. The abort remains unexplained.
+* Verification improvements: tests/test_single_vault.cpp checks optional responses before access and covers invalid inputs, resource limits, idle and busy states, a five-edge delay, and reuse. tests/test_operand_pairing.cpp checks all lengths under seeded delays and stalls, tracks expected words independently, checks completion, and labels the synthetic 12-byte stress case. tests/test_arithmetic_reference.cpp isolates length mismatch from empty input.
+* Behavior-preserving cleanup: CMakeLists.txt groups test targets. README.md states the implemented scope. docs/architecture.md explains the two completion edges, refill timing and persistent reader state. docs/HMC-MAC_Open_Questions.md identifies the missing original question list and asks which timings should become acceptance criteria.
+* Verification: four baseline suites passed. Four suites passed in Debug, Release and combined ASan/UBSan after strengthening coverage. Reviewed and retained the reference, Python oracle, both model implementations and public headers, decision log, working agreement, ignore rules, submodule setup and placeholders. No architecture change or new requirement acceptance. RTL protocols, datapath timing and paper reproduction remain open.

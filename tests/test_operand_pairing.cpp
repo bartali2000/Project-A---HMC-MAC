@@ -1,6 +1,6 @@
 #include "pairing_vault.hpp"
 
-#include <algorithm>
+#include <random>
 #include <numeric>
 #include <stdexcept>
 
@@ -34,6 +34,11 @@ void ten_pair_trace() {
             check(e.pairs[i].host == 100 + static_cast<int>(received + i) &&
                   e.pairs[i].memory == memory[received + i], "stable ordered pairs");
         }
+        if (t == 8) {
+            // Memory has finished; final pairs are still buffered.
+            try { vault.start(0, 1); throw std::runtime_error("accepted overlapping request"); }
+            catch (const std::logic_error&) {}
+        }
         if (e.host_accepted) sent += 4;
         if (e.pairs_accepted) received += count;
     }
@@ -45,7 +50,7 @@ void ten_pair_trace() {
           last.pairs[0].memory == memory[8], "fresh second request");
 }
 
-// Three words per block forces a host group to span memory responses.
+// Synthetic 12-byte blocks exercise split groups; physical HMC blocks start at 32 bytes.
 void late_host_and_split_groups() {
     std::vector<std::int32_t> memory(129);
     std::iota(memory.begin(), memory.end(), -99);
@@ -72,7 +77,49 @@ void late_host_and_split_groups() {
     throw std::runtime_error("Pipeline failed to finish");
 }
 
+void all_lengths_with_stalls() {
+    std::mt19937 rng(20261207);
+    for (unsigned length = 1; length <= 128; ++length) {
+        const unsigned base = 8 * (length % 4);
+        std::vector<std::int32_t> memory(base + 128);
+        std::iota(memory.begin(), memory.end(), -256);
+        std::vector<unsigned> delays((length + 7) / 8);
+        for (auto& delay : delays) delay = 1 + rng() % 8;
+        PairingVault vault(SingleVault(memory, delays));
+        vault.start(base * 4, length);
+        unsigned sent = 0, received = 0;
+        std::optional<HostGroup> offer;
+        std::size_t stalled_count = 0;
+        for (int t = 0; t < 4000; ++t) {
+            if (!offer && sent < length && rng() % 3 == 0) offer = host_group(sent);
+            const bool ready = t > 40 && rng() % 3 == 0;
+            const auto edge = vault.step(offer, ready);
+            if (edge.host_accepted) {
+                check(offer.has_value(), "accepted absent host");
+                sent += 4;
+                offer.reset();
+            }
+            if (stalled_count) check(edge.pairs.size() == stalled_count, "stalled width");
+            check(edge.pairs.size() <= 4 && received + edge.pairs.size() <= length,
+                  "padding or excess pairs");
+            for (std::size_t i = 0; i < edge.pairs.size(); ++i) {
+                check(edge.pairs[i].host == 100 + static_cast<int>(received + i) &&
+                      edge.pairs[i].memory == memory[base + received + i], "ordered payload");
+            }
+            check(edge.pairs_accepted == (ready && !edge.pairs.empty()), "pair handshake");
+            stalled_count = ready ? 0 : edge.pairs.size();
+            if (edge.pairs_accepted) received += edge.pairs.size();
+            check(edge.finished == (received == length), "completion edge");
+            if (edge.finished) break;
+        }
+        check(received == length && sent == 4 * ((length + 3) / 4), "missing transfer");
+        const auto idle = vault.step(host_group(0), true);
+        check(!idle.finished && idle.pairs.empty() && !idle.host_accepted, "idle after finish");
+    }
+}
+
 int main() {
+    all_lengths_with_stalls();
     ten_pair_trace();
     late_host_and_split_groups();
 }

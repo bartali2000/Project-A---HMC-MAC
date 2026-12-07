@@ -35,7 +35,7 @@ void two_block_trace() {
     vault.start(0, 1);
     check(vault.step(true).read_address == 0, "restart");
     auto last = vault.step(true);
-    check(last.finished && last.response->valid_words == 1, "single word");
+    check(last.finished && last.response && last.response->valid_words == 1, "single word");
 }
 
 void full_request() {
@@ -44,12 +44,46 @@ void full_request() {
     for (unsigned i = 0; i < 32; ++i) {
         check(vault.step(true).read_address == i * 16, "configured stride");
         const auto e = vault.step(true);
-        check(e.accepted && e.response->valid_words == 4 && e.finished == (i == 31),
+        check(e.accepted && e.response && e.response->valid_words == 4 && e.finished == (i == 31),
               "128-pair request");
     }
 }
 
+void request_boundaries() {
+    SingleVault vault(std::vector<std::int32_t>(17), {5, 1});
+    check(!vault.step(true).response, "idle before start");
+    for (auto count : {0, 129}) {
+        try { vault.start(0, count); }
+        catch (const std::invalid_argument&) { continue; }
+        throw std::runtime_error("invalid length accepted");
+    }
+    try { vault.start(4, 1); throw std::runtime_error("unaligned start accepted"); }
+    catch (const std::invalid_argument&) {}
+    try { vault.start(64, 1); throw std::runtime_error("incomplete block accepted"); }
+    catch (const std::out_of_range&) {}
+    vault.start(32, 1);
+    check(vault.step(true).read_address == 32, "last full block");
+    try { vault.start(0, 1); throw std::runtime_error("second request accepted"); }
+    catch (const std::logic_error&) {}
+    for (int t = 2; t < 6; ++t) check(!vault.step(true).response, "early response");
+    auto e = vault.step(true);
+    check(e.cycle == 6 && e.finished && e.response && e.response->valid_words == 1,
+          "delay five at nonzero issue cycle");
+    try { vault.start(0, 9); throw std::runtime_error("missing delay accepted"); }
+    catch (const std::out_of_range&) {}
+    vault.start(0, 8);
+    check(vault.step(true).read_address == 0 && vault.step(true).finished, "reuse last delay");
+    for (auto bytes : {0, 3}) {
+        try { SingleVault invalid({}, {}, bytes); }
+        catch (const std::invalid_argument&) { continue; }
+        throw std::runtime_error("invalid block size accepted");
+    }
+    try { SingleVault invalid({}, {0}); throw std::runtime_error("zero delay accepted"); }
+    catch (const std::invalid_argument&) {}
+}
+
 int main() {
+    request_boundaries();
     two_block_trace();
     full_request();
 }

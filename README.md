@@ -1,5 +1,5 @@
 # Project-A---HMC-MAC
-Project A in  HMC-MAC where restore the HMC-MAC article and simulate the HMC and seeing how adding the MAC capabilities affect the performance
+This project studies multiply-accumulate operations inside a Hybrid Memory Cube. The current C++ code includes an exact arithmetic reference, a single-vault read experiment and operand pairing. The cycle model ends when the consumer accepts the final pairs. MAC execution, multi-vault control and RTL are future milestones.
 
 ## Development
 

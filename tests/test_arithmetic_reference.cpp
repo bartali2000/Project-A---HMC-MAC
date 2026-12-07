@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
     check(dot_product({-7,7}, {5,5}) == 0, "cancellation");
     expect_invalid({}, {});
     expect_invalid({1}, {});
+    expect_invalid({1}, {2, 3});
     expect_invalid(Words(129), Words(129));
     check(to_decimal(0) == "0", "decimal zero");
     check(to_decimal(std::numeric_limits<hmc_mac::WideInt>::min()) ==

@@ -17,3 +17,5 @@ All entries are open. No supervisor approvals are recorded.
 | Optional | Q3 | Does a memory-to-memory MAC merit a separate experiment after baseline acceptance? |
 
 Before RTL: agree on tag width, counter versus mask, aggregation, capacities, reset, address width, beat framing, invalid input and physical constraints. Before interpreting upstream sweeps: resolve count limits, unaligned segmentation, FLIT rounding and repeat-run stability documented in upstream.md.
+
+The original external question list was unavailable for this review. For Amit: which of the current edge counts should become R3 acceptance criteria, and which should remain specific to the single-vault experiment?
