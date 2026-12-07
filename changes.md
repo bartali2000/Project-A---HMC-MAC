@@ -1,0 +1,35 @@
+# Project change history
+
+Read this file to understand how the project reached its current state. Entries follow the order of the work. Times below are local commit times in Israel. Workspace moves have no Git timestamp.
+
+## 2026-12-07 · 11:11 · Project setup · 208655d
+
+The team repository started with a README at d4832e5. Created the local dev/initial-reference branch and kept the original README text. Added CMake and CTest so the project builds and tests from the root. The configure step checks that the C++17 compiler supports 128-bit integers. Added build and VS Code instructions, ignored generated files, and reserved directories for later work.
+
+Recorded the approved hardware baseline and the decisions requiring student review. The initial brief supplied the baseline because the project requirements documents were unavailable. Four vaults are planned. The rtl directory reserves space for future hardware code. See [architecture](docs/architecture.md) and [decisions](docs/decisions.md).
+
+## 2026-12-07 · 11:12 · Exact arithmetic · c285295
+
+Added [the reference implementation](reference/arithmetic_reference.cpp) to calculate the expected signed dot product independently of the hardware model. Each input is widened before multiplication. A sum of 128 products can reach 2^69, so the reference uses signed 128-bit arithmetic and converts the result to decimal without losing bits. Empty, oversized and unequal vectors raise a software exception. Hardware error handling is still open.
+
+Added directed C++ tests and a seeded Python comparison covering every valid request length. Both test suites passed in Debug, Release and sanitizer builds. This gives future RTL tests an independent expected answer.
+
+## 2026-12-07 · 11:14 · Researchers’ simulator · 83a0c46
+
+Added the original simulator as a pinned Git submodule under third_party/hmc-mac so experiments can use the same source revision. Apple Clang built the original code after the default GCC build failed on an SDK header. The original simulator models request timing and response tracking. Our separate reference supplies the numerical answer.
+
+Added a [repeatable experiment script](scripts/upstream_sweep.py), [measured counts](results/upstream-counts.csv), [source investigation](docs/upstream.md) and [questions for the supervisor](docs/HMC-MAC_Open_Questions.md). The four-pair smoke request returned in 41.5 simulated ns. The first sweep completed counts 1–120. Counts 121–128 returned no response in the measurement window. A repeat aborted at count 7 for an unresolved reason. These measurements are exploratory. Paper reproduction remains open.
+
+## 2026-12-07 · 11:18 · First single-vault reader · 0187677
+
+After student approval, added [SingleVault](model/single_vault.cpp) and a CMake test target. The reader fetches one aligned block at a time, initially 32 bytes. Each test supplies the response delay. The reader holds a returned block until the receiver accepts it and reports how many words are useful in the final block. This makes timing and stalls easy to check by hand before choosing a MAC pipeline.
+
+The [timing test](tests/test_single_vault.cpp) checks two reads for ten words, stalled data, the final two valid words, a subsequent request, and a full 128-word request with a different block size. All three CTest suites passed in Debug, Release and sanitizer builds. The reader and arithmetic reference still run independently. Pairing memory words with host words is the next missing function. Also updated the working agreement to use short, plain English.
+
+## 2026-12-07 · Desktop move
+
+Moved the checkout and its local Git history to ~/Desktop/Project-A---HMC-MAC at the student’s request. Preserved previous generated build directories under build-before-move and rebuilt from the new path because CMake caches absolute paths. All three suites passed there. Verified read access to the team GitHub remote. The development commits remained local.
+
+## 2026-12-07 · Project handoff log
+
+Created this history and updated [the working agreement](AGENTS.md) at the student’s request. Future contributors should read the log first and append a dated entry with every project change so a later chat can explain the code and its rationale.
