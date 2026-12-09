@@ -2,7 +2,7 @@
 
 MAC_X4B pairs signed 32-bit host and memory operands. A request has 1–128 pairs. Successive memory words occupy four consecutive bytes each. A host beat carries four 32-bit operands. The signed result and accumulator are 72 bits. One logical host request is active. A logical request may require multiple physical packets.
 
-Four independent vaults initially, parameterizable in number, each have four multipliers, one accumulator and an independent logical read port. Initial block size is 32 bytes and configurable. Memory latency varies. Valid/ready supports stalls. No writes during MAC processing. Vaults may finish out of order. RCL collects their numerical partial sums. Host and behavioral DRAM are external to the synthesizable subsystem. Throughput depends on accepted operands, memory service, reduction and feedback latency.
+Four independent vaults initially, parameterizable in number, each target a configurable multiplier count (default four), one accumulator and an independent logical read port. Initial block size is 32 bytes and configurable. Memory latency varies. Valid/ready supports stalls. The implemented experiment is read-only; competing writes during MAC processing are excluded. Internal result write-back is under review. Vaults may finish out of order. RCL collects their numerical partial sums. Host and behavioral DRAM are external to the synthesizable subsystem. Throughput depends on accepted operands, memory service, reduction and feedback latency.
 
 ## Proposed module boundaries for review
 
@@ -17,9 +17,11 @@ Four independent vaults initially, parameterizable in number, each have four mul
 | RCL | Routes fragments and tracks completion to deliver one sum for the host request |
 | Multiple vaults | Replicate the validated controller and exercise independent completion order |
 
-Review proposal: first drive one vault directly with aligned block reads, a scripted sequence of positive response delays and one outstanding read. This makes first/last accepted edges and stalls hand-checkable. A bank-aware scheduler captures row hits and conflicts but needs a bank map and timing policy. Multiple in-flight reads expose overlap but require identity and ordering rules. Defer global mapping until single-vault tests pass. Compare block-striped vaults (early parallelism) with bank-low mapping (local bank interleaving). For the datapath compare serialized reduction (fewer adders, longer service) with a balanced tree (more adders, potential faster issue, accumulator feedback still limits II). Recommend configurable latency and II, and withholding a topology decision until cycle traces and synthesis evidence exist.
+## Post-meeting design method (9 December)
 
-Proposed edge contract: transfers occur when valid and ready are sampled high together. Stalled payload stays stable. Data produced on an edge is visible in the next state. After approval, hand-trace one partial beat, two blocks with unequal delays, and output backpressure. Record accept, issue, memory return, MAC retirement and final consumption separately.
+Select one basic address mapping later. Current experiments use one aligned read at a time. For the future memory/controller split, first use the existing traces as contract tests. Move the image, delay script and cursor, pending response and wait counter to the external memory side. Keep the address and remaining request length in the controller. Sample both sides on the same edge, hold stalled data stable and match the scripted traces before trying a second access-dependent latency model.
+
+Compare useful operand pairs supplied per cycle by host and memory with the rate at which compute can accept them. Latency measures cycles to a result; initiation interval (II) measures cycles between accepted groups. Accumulator feedback can limit II even with fast multipliers. Record stalls and utilization before choosing a reduction tree, serial sum or hybrid. Report useful MAC/s (one multiply plus one add counts as one MAC, or two integer operations). Throughput per area requires a documented area estimate or synthesis data. C++ alone gives neither physical area nor power. The meeting's approximate 1 ns per gate is a heuristic; component delays and clock frequency require evidence.
 
 ## Implemented single-vault read experiment
 

@@ -13,3 +13,5 @@ Present alternatives, trade-offs and a recommendation and get approval before im
 Build with CMake and CTest. Test Debug and Release and consider sanitizers. Record deterministic seeds. Keep dependency pins, notices and upstream behavior intact. Document suspected upstream defects separately. Exclude generated binaries and large artifacts.
 
 Read changes.md before changing the project. Update it in the same change every time you add, edit, move or remove project files, settings or documentation. Record the date, affected files, what changed, why, how it was verified and any open issue. Group related edits in one entry and preserve earlier entries. After each change, briefly tell the students in plain English what changed and why. Give more detail when asked.
+
+Use the 9 December D1–D6 entry in docs/decisions.md for approved future directions. Ask about unresolved implementation choices. Keep private meeting transcripts outside the repository.

@@ -12,3 +12,5 @@ Use CMake 3.20+, a C++17 compiler with signed __int128 (Apple Clang, Clang or GC
 For configuration-specific checks add -DCMAKE_BUILD_TYPE=Debug or Release at configure time and use separate build directories. To fetch the optional upstream source run git submodule update --init. The reference has no upstream dependency.
 
 See [architecture](docs/architecture.md), [decisions](docs/decisions.md), [supervisor questions](docs/HMC-MAC_Open_Questions.md) and [upstream investigation](docs/upstream.md).
+
+The [9 December decision log](docs/decisions.md) records the future architecture and team milestones. The [write-back investigation](docs/upstream.md) explains when the researchers’ simulator sends a response and what its queued write models.
