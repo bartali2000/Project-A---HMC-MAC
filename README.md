@@ -1,5 +1,5 @@
 # Project-A---HMC-MAC
-This project studies multiply-accumulate operations inside a Hybrid Memory Cube. The current C++ code includes an exact arithmetic reference, a single-vault read experiment and operand pairing. The cycle model ends when the consumer accepts the final pairs. MAC execution, multi-vault control and RTL are future milestones.
+The C++ model streams signed host words and memory blocks through one, two or four independent vaults. A shared adder combines the local dot products. An independent arithmetic reference checks the numerical results. The original single-vault experiment is retained for timing regression.
 
 ## Development
 
@@ -14,3 +14,21 @@ For configuration-specific checks add -DCMAKE_BUILD_TYPE=Debug or Release at con
 See [architecture](docs/architecture.md), [decisions](docs/decisions.md), [supervisor questions](docs/HMC-MAC_Open_Questions.md) and [upstream investigation](docs/upstream.md).
 
 The [9 December decision log](docs/decisions.md) records the future architecture and team milestones. The [write-back investigation](docs/upstream.md) explains when the researchers’ simulator sends a response and what its queued write models.
+
+## December 30 study guide
+
+Read model/scripted_memory.hpp and its evaluate/commit implementation first. Follow a request through model/single_vault.cpp, then trace the two local buffers in model/pairing_vault.cpp alongside tests/test_operand_pairing.cpp. Study model/address_mapping.cpp separately with tests/test_address_mapping.cpp. The mapping calculation is verified independently of the running single-vault experiment. See [architecture](docs/architecture.md) for edge examples and the implementation plan and [open questions](docs/HMC-MAC_Open_Questions.md) for G1–G5.
+
+## Integrated model and measurements
+
+1. Start with the 24-byte example in tests/test_address_mapping.cpp. In model/system.cpp follow start(), descriptor dispatch and evaluate_host(). The clock advances once per step().
+2. In model/supply.cpp trace blocks_left_, outstanding_, receive_offset_ and the two buffer indices. Compare window_trace() in tests/test_cycle_model.cpp.
+3. In model/mac.cpp follow a held product through evaluate() and commit(). Compare mac_trace(), then follow commit_return() in system.cpp and the arbitration and write traces in tests/test_cycle_model.cpp.
+4. Use the [measurement definitions](docs/architecture.md) when interpreting the commands below. Run them from the repository root after building.
+
+    ./build/hmc_bench supply 128 24 20261230 4 4 4 8 32 13 1 1 3 1 1
+    ./build/hmc_bench timed 128 24 20261230 4 4 4 8 32 13 1 1 3 1 1
+    ./build/hmc_bench timed 128 24 20261230 4 4 4 8 32 13 1 1 3 1 1 30
+    python3 scripts/smoke.py ./build/hmc_bench > build/smoke.csv
+
+Positional arguments are mode, useful pairs, starting byte address, seed, vaults, multipliers per vault, read window, FIFO words, block bytes, read latency, request spacing, response spacing, multiply latency, local add latency, shared add latency and optional write duration. Times are synthetic cycles. Omit the last argument for writes off. The benchmark uses a 256-word input image and accepts word-aligned starts from 0 through 512 bytes. The library accepts larger backing images. The test driver exits on invalid input, timeout or mismatch.

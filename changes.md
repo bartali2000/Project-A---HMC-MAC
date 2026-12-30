@@ -61,3 +61,54 @@ Reviewed the six supplied project-context files, paper §3.4, meeting guidance, 
 * docs/upstream.md traces the MAC-specific 32-byte write from the last serviced command through scheduling and DRAM timing. The response can precede write completion. No numerical store was identified. Timing-only resource occupancy is a proposal for student approval.
 * The reference computes exact values, SingleVault supplies scripted reads, and PairingVault supplies matched operands. None conflicts with D1–D6. Production code, public interfaces, tests, submodule pin and original CSV required no edits. No R1–R8 closure is claimed.
 * Baseline and final builds used Apple Clang 21, CMake and CTest. Commands from the session workspace: cmake -S ~/Desktop/Project-A---HMC-MAC -B work/dec9-base; cmake --build work/dec9-base -j4; ctest --test-dir work/dec9-base --output-on-failure. Repeated with directories work/dec9-Debug and work/dec9-Release using the matching CMAKE_BUILD_TYPE; work/dec9-San used Debug and CMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer". All four suites passed in each build. git diff --check passed.
+
+## 2026-12-09 · Team approval of timing-only write-back
+
+Recorded the approved future paper-reproduction behavior in docs/decisions.md and closed meeting question Q12 in docs/HMC-MAC_Open_Questions.md. The response may precede write completion; resource release is measured separately. Numerical memory writes and a fixed response penalty are excluded. The next memory/controller separation awaits explicit interface approval and must preserve the existing traces and behavior. Documentation only; verified the three-file diff with git diff --check.
+
+## 2026-12-30 · M1 preflight
+
+Started at 595f24f3cb839c5362b638ea2e214877b4551d0c on dev/initial-reference. Preserved the local December 9 edits to this log, the question list and the decision log. The upstream pin was 35174c803dc9053957c277cbf5e62e5c00859aa3. Read the implementation brief and nine context files. The preliminary requirements snapshot leaves reset and tag encoding open. The final submitted version was unavailable.
+
+Recorded approved target choices in docs/decisions.md and pending edge contracts in docs/HMC-MAC_Open_Questions.md. Before edits, Debug, Release and combined AddressSanitizer/UndefinedBehaviorSanitizer passed 4/4 each. Apple Clang 21.0.0 on arm64 accepted C++17 and signed __int128. CMake/CTest 3.31.3 selected Python 3.9.23 (shell Python 3.15.2).
+
+### Stage 1 · Scripted memory extraction
+
+Added model/scripted_memory.hpp and .cpp for the immutable memory image, script, countdown and held block. model/single_vault.hpp and .cpp now separate read control from the simulation adapter. model/pairing_vault.cpp resolves the reader and pair transfers before committing the edge. CMakeLists.txt builds the new service. tests/test_single_vault.cpp directly exercises the two channels under stalls. Existing public calls and the original aligned timing contract are preserved.
+
+Debug passed 4/4. A temporary differential harness linked against the pre-edit and post-edit libraries produced 160,192 identical edge records (cmp). Seed 20261230, all lengths 1–128, 12/16/32/64/128/256-byte blocks, sequential starts, varying delays, host gaps and downstream stalls. Compared request issue, response address/data/count/acceptance, host readiness/acceptance, pair values/acceptance and both completion events.
+
+### Mapping and approval checkpoint
+
+Added model/address_mapping.hpp/.cpp, tests/test_address_mapping.cpp and CMake registration. Checked 215,040 ranges using independent local images, plus the 24-byte example, overflow and alignment. All five suites passed in fresh Debug, Release and combined sanitizer builds. README.md and docs/architecture.md describe the extraction, study order and P01–P24 status. The students then approved G1–G5 together. See docs/decisions.md and docs/HMC-MAC_Open_Questions.md.
+
+### Stage 2 · Supply
+
+model/supply.hpp and .cpp add bounded ordered memory and controller issue/receive progress, offset-aware pairing and pre-edge packing. Registered tests/test_cycle_model.cpp in CMakeLists.txt for window fill, blocked younger returns, stalled data, offsets and simultaneous transfers.
+
+### Stage 3 · Local arithmetic
+
+Stage 2 Debug passed 6/6. Added model/mac.hpp and .cpp, registered the source in CMakeLists.txt and extended tests/test_cycle_model.cpp. Verify overlap, held products, serial retirement, output stalls and a fresh accumulator. A separate local harness uses preloaded test operands to isolate the MAC and supply path with all three widths.
+
+### Stages 4–5 · Integrated clock and resource timing
+
+Local stage Debug passed 6/6. model/system.hpp and .cpp connect descriptor dispatch, atomic host routing, per-vault progress, round-robin returns and the final adder. CMakeLists.txt includes the system. The external service in model/supply.cpp supports explicit latency and issue spacing or a finite delay list, plus optional write occupancy. All modes share the same data contract.
+
+### Stage 6 · Matched measurements
+
+The first integrated Debug run passed 6/6, including 3,072 sequential requests, oracle comparisons, delayed hosts, held results and write contention in tests/test_cycle_model.cpp. Added the CMake hmc_bench target, scripts/benchmark.cpp and scripts/smoke.py to compare cold-start supply and compute, checking every accepted pair and every numerical result. Explicit synthetic service inputs avoid attributing a measured frequency or latency to the hardware.
+
+### Stage 7 · Verification and study handoff
+
+Updated README.md with build, benchmark and reading order; docs/architecture.md with ownership, signals, P01–P24 support, traces, measurement definitions and resource proxies; docs/upstream.md and docs/HMC-MAC_Open_Questions.md with current status. model/system.hpp exposes idle separately from active so the test can check drain after response. tests/test_cycle_model.cpp checks simultaneous eligible results, rotating priority, serial sums across the signed extremes, offset and capacity stalls, invalid configurations and preserved memory. The regression and integrated systems use separate control state. The simulation traverses active descriptor ports in ascending order after submission and starts return priority at zero, retaining rotation across requests.
+
+During measurement review the multiplier counter omitted the issue interval. Corrected scripts/benchmark.cpp and checked active cycles against group count times M in scripts/smoke.py, along with local add cycles against retired products times A. This affected counters only. The driver passed 126 cold-start runs (363 vault rows). The final comparison to the original 160,192 edge records also matched exactly.
+
+Commands from the session workspace, replacing NAME by m1-before or m1-verified and MODE by Debug, Release or San. San uses Debug plus the flags below. For normal builds omit the flags and use the matching build type.
+
+    cmake -S ~/Desktop/Project-A---HMC-MAC -B work/NAME-MODE -DCMAKE_BUILD_TYPE=Debug '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer'
+    cmake --build work/NAME-MODE -j4
+    ctest --test-dir work/NAME-MODE --output-on-failure
+    python3 ~/Desktop/Project-A---HMC-MAC/scripts/smoke.py work/m1-verified-Release/hmc_bench > work/verified-smoke.csv
+
+Before: 4/4 in all three builds. After: 6/6 in all three builds. The 516-case Python comparison remained independent. R1 software has exact numerical checks, R2 has routing and one-shot ownership checks, and R3 has scripted and abstract timing traces. RTL verification, physical timing, sustained workload studies and R4 paper matching remain outside these results. No production path calls the reference.

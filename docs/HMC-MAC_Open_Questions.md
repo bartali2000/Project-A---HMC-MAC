@@ -27,5 +27,21 @@ The supplied final meeting list uses different IDs. Its Q10 concerns work distri
 * Memory and mapping: external memory is sufficient; choose a basic mapping later. Define alignment, page handling and the access-dependent latency policy before extending the experiment.
 * Compute, registers and buffers: D2–D4 establish the evaluation method. Physical capacity, reduction, feedback timing and useful buffering remain open. Preserve correctness under stalls.
 * Requests: focus on one instruction and software decomposition. Memory-to-memory MAC and extra concurrency are optional. D5/D6 settle the preferred distribution and tracking direction. Descriptor encoding, tag lifetime and simultaneous returns need review.
-* Write-back: Amit recommended modeling it. Should the reproduction model account for write queue/bank/bus occupancy while allowing the response before write completion? A functional write would need an approved destination, data and visibility contract.
+* Q12 closed for the future paper-reproduction configuration. The team approved timing-only write-back and separate measurements for response latency and memory resource release. See [the decision log](decisions.md).
 * Figure 6(a): confirm the workload, measurement boundaries, Cortex-A8/NEON scope and acceptable deviation. The meeting supplied no figure-specific acceptance criterion.
+
+## 2026-12-30 · Approved implementation contracts
+
+The December 30 direction selects vault-first mapping and serial overlapping reduction for the baseline. Earlier alternatives remain research topics. The students approved G1–G5 together on December 30.
+
+| Gate | Contract and test affected |
+|---|---|
+| G1 | Use pre-edge available slots, ordered returns, explicit read delay and request spacing, response spacing one by default. Verify full-window stalls and simultaneous issue and receive. |
+| G2 | Start ingress after descriptor dispatch. Check pre-edge queue capacity. Pack four or the remaining local tail, limit whole offers by lane count. Require at least seven queue words so three buffered words can always admit another four. Verify split beats and forward progress. |
+| G3 | Registered multiplier handoff and serial feedback with next-edge slot reuse. Shared adder is non-pipelined. Verify commit edges, held products and final result timing. |
+| G4 | Start local write occupancy at final accumulation, release at that edge plus explicit duration, and stall new reads until release. Check independent response and drain times across requests. |
+| G5 | Software start/count, streamed groups and result handshake. Use the next edge after result acceptance for a new request. Validate before mutation. Production blocks 32/64/128/256 bytes, synthetic sizes in regression only. Mid-request reset and packet encoding remain outside this model. |
+
+### After implementation
+
+G1–G5 are implemented and covered by local checks. Still open for paper comparison: workload and CPU/NEON scope, calibrated memory and write durations, and deviation tolerance. Hardware tag and reset conventions, physical interfaces and area evidence remain future decisions.

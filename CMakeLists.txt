@@ -11,7 +11,14 @@ endif()
 include(CTest)
 add_library(arithmetic_reference reference/arithmetic_reference.cpp)
 target_include_directories(arithmetic_reference PUBLIC reference)
-add_library(single_vault model/single_vault.cpp model/pairing_vault.cpp)
+add_library(single_vault
+  model/scripted_memory.cpp
+  model/supply.cpp
+  model/mac.cpp
+  model/system.cpp
+  model/single_vault.cpp
+  model/pairing_vault.cpp
+  model/address_mapping.cpp)
 target_include_directories(single_vault PUBLIC model)
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -28,4 +35,15 @@ if(BUILD_TESTING)
   add_executable(test_operand_pairing tests/test_operand_pairing.cpp)
   target_link_libraries(test_operand_pairing PRIVATE single_vault)
   add_test(NAME operand_pairing COMMAND test_operand_pairing)
+
+  add_executable(test_address_mapping tests/test_address_mapping.cpp)
+  target_link_libraries(test_address_mapping PRIVATE single_vault)
+  add_test(NAME address_mapping COMMAND test_address_mapping)
+
+  add_executable(test_cycle_model tests/test_cycle_model.cpp)
+  target_link_libraries(test_cycle_model PRIVATE single_vault arithmetic_reference)
+  add_test(NAME cycle_model COMMAND test_cycle_model)
 endif()
+
+add_executable(hmc_bench scripts/benchmark.cpp)
+target_link_libraries(hmc_bench PRIVATE single_vault arithmetic_reference)

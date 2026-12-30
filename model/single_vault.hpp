@@ -1,5 +1,7 @@
 #pragma once
 
+#include "scripted_memory.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -23,6 +25,24 @@ struct VaultEdge {
     bool finished;
 };
 
+// Controller state contains addresses and counts only.
+class ReadController {
+    friend class SingleVault;
+    explicit ReadController(std::size_t block_bytes) : block_bytes_(block_bytes) {}
+    std::size_t remaining_words() const { return remaining_words_; }
+    bool active() const { return remaining_words_ != 0; }
+    void start(std::size_t address, std::size_t words);
+    ReadInputs evaluate(bool sink_ready) const;
+    BlockTransfer describe(const std::vector<std::int32_t>& words) const;
+    void commit(const VaultEdge& edge);
+
+    std::size_t block_bytes_;
+    std::size_t address_ = 0;
+    std::size_t remaining_words_ = 0;
+    bool outstanding_ = false;
+};
+
+// Regression simulation environment. Both participants sample the same edge.
 class SingleVault {
 public:
     SingleVault(std::vector<std::int32_t> memory, std::vector<unsigned> read_delays,
@@ -33,15 +53,14 @@ public:
     VaultEdge step(bool sink_ready);
 
 private:
-    std::vector<std::int32_t> memory_;
-    std::vector<unsigned> delays_;
+    friend class PairingVault;
+    VaultEdge evaluate(bool sink_ready) const;
+    void commit(const VaultEdge& edge, bool sink_ready);
+
+    ScriptedMemory memory_;
+    ReadController controller_;
     std::size_t block_bytes_;
     std::size_t cycle_ = 0;
-    std::size_t reads_issued_ = 0;
-    std::size_t address_ = 0;
-    std::size_t remaining_words_ = 0;
-    std::optional<BlockTransfer> pending_;
-    unsigned wait_edges_ = 0;
 };
 
 }

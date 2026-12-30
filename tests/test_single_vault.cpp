@@ -82,7 +82,30 @@ void request_boundaries() {
     catch (const std::invalid_argument&) {}
 }
 
+// Exercise the service without a controller. Hold the second request until ready.
+void scripted_channels() {
+    ScriptedMemory memory({-1, 2, 3, 4}, {2, 1}, 8);
+    check(memory.evaluate().request_ready, "idle memory");
+    memory.commit({0, true});
+    check(!memory.evaluate().response, "delay two");
+    memory.commit({8, false});
+    for (int edge = 2; edge <= 5; ++edge) {
+        const auto outputs = memory.evaluate();
+        check(!outputs.request_ready && outputs.response, "one outstanding block");
+        check(*outputs.response == std::vector<std::int32_t>({-1, 2}), "held response");
+        memory.commit({8, edge == 5});
+    }
+    check(memory.evaluate().request_ready && !memory.evaluate().response, "release");
+    memory.commit({8, true});
+    const auto next = memory.evaluate();
+    check(next.response && *next.response == std::vector<std::int32_t>({3, 4}),
+          "only accepted reads advance the delay script");
+    memory.commit({{}, true});
+    check(!memory.evaluate().response, "response consumed once");
+}
+
 int main() {
+    scripted_channels();
     request_boundaries();
     two_block_trace();
     full_request();
