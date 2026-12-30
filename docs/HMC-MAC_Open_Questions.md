@@ -45,3 +45,7 @@ The December 30 direction selects vault-first mapping and serial overlapping red
 ### After implementation
 
 G1–G5 are implemented and covered by local checks. Still open for paper comparison: workload and CPU/NEON scope, calibrated memory and write durations, and deviation tolerance. Hardware tag and reset conventions, physical interfaces and area evidence remain future decisions.
+
+### 2026-12-30 · Before experiments
+
+Cold and sequential checks now cover the current contract. Smaller FIFOs remain unsupported. Partial forwarding, different packing, overlap changes and alternate routing remain proposals requiring approval. Confirm the submitted requirements revision, Figure 6(a) workload, calibration, endpoints and tolerance before claiming reproduction. See [review](review.md).

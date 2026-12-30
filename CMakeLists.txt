@@ -8,6 +8,9 @@ check_cxx_source_compiles("int main() { __int128 n = 1; static_assert(sizeof(n) 
 if(NOT HAVE_INT128)
   message(FATAL_ERROR "The arithmetic reference requires signed __int128 support.")
 endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  add_compile_options(-Wall -Wextra)
+endif()
 include(CTest)
 add_library(arithmetic_reference reference/arithmetic_reference.cpp)
 target_include_directories(arithmetic_reference PUBLIC reference)
@@ -47,3 +50,16 @@ endif()
 
 add_executable(hmc_bench scripts/benchmark.cpp)
 target_link_libraries(hmc_bench PRIVATE single_vault arithmetic_reference)
+
+if(BUILD_TESTING)
+  add_executable(legacy_trace tests/legacy_trace.cpp)
+  target_link_libraries(legacy_trace PRIVATE single_vault)
+  add_test(NAME legacy_compare COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/legacy_compare.py" $<TARGET_FILE:legacy_trace> "${CMAKE_CXX_COMPILER}" "${CMAKE_OSX_SYSROOT}")
+  add_test(NAME metrics COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/smoke.py" $<TARGET_FILE:hmc_bench>)
+  add_executable(integrated_batch tests/integrated_batch.cpp)
+  target_link_libraries(integrated_batch PRIVATE single_vault arithmetic_reference)
+  add_test(NAME integrated_python COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/python_oracle.py" $<TARGET_FILE:integrated_batch>)
+endif()

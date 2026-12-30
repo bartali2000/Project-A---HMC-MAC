@@ -16,6 +16,7 @@ struct PortEdge {
     std::size_t fifo_words = 0, enqueued = 0, packed = 0;
     unsigned outstanding = 0;
     bool dispatch = false, waiting_host = false, waiting_memory = false;
+    std::size_t useful_words = 0;
     bool window_full = false, issue_stall = false, response_stall = false;
     bool received = false, reader_done = false, pairing_done = false;
     std::optional<std::size_t> read;
@@ -30,6 +31,7 @@ struct SystemEdge {
     Cycle cycle = 0;
     bool submitted = false, host_ready = false, host_accepted = false;
     bool split = false, capacity_stall = false, rcl_commit = false, rcl_busy = false;
+    bool asymmetric_stall = false;
     bool result_accepted = false, supply_done = false;
     std::optional<Sum> result;
     std::vector<PortEdge> ports;

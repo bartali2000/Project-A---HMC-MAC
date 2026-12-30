@@ -42,8 +42,13 @@ private:
 
 struct SupplyEdge {
     ReadInputs inputs;
-    ReadOutputs outputs;
+    // Own visible data even when a test keeps this edge past memory commit.
+    struct {
+        bool request_ready;
+        std::optional<Words> response;
+    } outputs;
     bool issued = false, received = false, reader_done = false;
+    std::size_t useful_words = 0;
     bool window_full = false, host_empty = false, memory_empty = false;
     unsigned packed = 0;
     std::vector<OperandPair> pairs;

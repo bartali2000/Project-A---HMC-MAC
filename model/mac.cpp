@@ -6,6 +6,8 @@ namespace hmc_mac::model {
 Sum checked_sum(Sum left, Sum right) {
     // Inputs are a signed product or a partial sum of at most 128 products.
     constexpr Sum limit = Sum{1} << 71;
+    if (left < -limit || left >= limit || right < -limit || right >= limit)
+        throw std::overflow_error("Operand outside signed 72 bits");
     const Sum value = left + right;
     if (value < -limit || value >= limit) throw std::overflow_error("Signed 72-bit overflow");
     return value;
@@ -53,10 +55,14 @@ void Mac::commit(Cycle t, const MacEdge& e, const std::vector<OperandPair>& offe
     if (e.retire) {
         sum_ = checked_sum(sum_, products_[index_++]);
         if (index_ == products_.size()) products_.clear();
+        if (!to_add_) throw std::logic_error("Excess retirement");
         --to_add_;
         valid_ = e.last;
         add_due_ = t + add_cycles_;
     }
+    const auto buffered = products_.empty() ? 0 : products_.size() - index_;
+    if (to_add_ != to_issue_ + multiplying_.size() + buffered)
+        throw std::logic_error("Lost or duplicate product");
 }
 
 }

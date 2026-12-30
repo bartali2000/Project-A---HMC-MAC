@@ -1,6 +1,8 @@
 #include "system.hpp"
 #include "arithmetic_reference.hpp"
 #include <random>
+#include <iostream>
+#include <limits>
 #include <string>
 #include <algorithm>
 #include "mac.hpp"
@@ -121,84 +123,113 @@ void run_case(System& model, const Config& c, const Words& image, unsigned first
     unsigned sent = 0, result_stalls = 0, last_port = 0;
     std::optional<HostGroup> offer;
     std::optional<Cycle> last_return;
-    for (unsigned step = 0; step < 5000; ++step) {
-        if (sent < host.size() && !offer && rng() % 4) {
-            offer.emplace();
-            offer->fill(INT32_MIN);
-            std::copy_n(host.begin() + sent, std::min<std::size_t>(4, host.size() - sent), offer->begin());
-        }
-        auto e = model.step(offer, result_stalls >= 12);
-        check(e.cycle == start + step, "clock discontinuity");
-        if (e.capacity_stall && e.split) {
-            std::vector<unsigned> needed(c.vaults);
-            for (unsigned i = sent; i < std::min<std::size_t>(sent + 4, host.size()); ++i)
-                ++needed[((first + i) / (c.block_bytes / 4)) % c.vaults];
-            unsigned blocked = 0, free = 0;
-            for (unsigned v = 0; v < c.vaults; ++v) {
-                if (!needed[v]) continue;
-                if (e.ports[v].fifo_words + needed[v] > c.fifo_words) ++blocked;
-                else ++free;
+    const auto hold = 1 + rng() % 30;
+    std::vector<std::vector<OperandPair>> stalled(c.vaults);
+    std::string recent;
+    try {
+        for (unsigned step = 0; step < 5000; ++step) {
+            if (sent < host.size() && !offer && (step % 8 == 7 || rng() % 4)) {
+                offer.emplace();
+                offer->fill(INT32_MIN);
+                std::copy_n(host.begin() + sent, std::min<std::size_t>(4, host.size() - sent), offer->begin());
             }
-            coverage.split_stall |= blocked && free;
-        }
-        unsigned grants = 0, valid = 0, enqueued = 0, dispatches = 0, busy = 0;
-        for (unsigned v = 0; v < c.vaults; ++v) {
-            const auto& p = e.ports[v];
-            busy += p.outstanding != 0;
-            dispatched[v] += p.dispatch;
-            dispatches += p.dispatch;
-            enqueued += p.enqueued;
-            check(p.fifo_words + p.enqueued <= c.fifo_words, "pre-edge capacity");
-            check(p.outstanding <= c.outstanding, "outstanding bound");
-            if (e.capacity_stall && p.packed) coverage.local_progress = true;
-            if (p.accepted) {
-                for (auto pair : p.pairs) {
-                    auto& indices = expected_indices[v];
-                    check(!indices.empty(), "duplicate pair");
-                    const auto i = indices.front();
-                    indices.pop_front();
-                    check(pair.host == host[i] && pair.memory == memory[i], "pair order");
+            auto e = model.step(offer, result_stalls >= hold);
+            recent += " t=" + std::to_string(e.cycle) + " sent=" + std::to_string(sent) +
+                      " valid=" + std::to_string(e.result.has_value());
+            if (recent.size() > 500) recent.erase(0, recent.size() - 500);
+            check(e.cycle == start + step, "clock discontinuity");
+            if (e.capacity_stall && e.split) {
+                std::vector<unsigned> needed(c.vaults);
+                for (unsigned i = sent; i < std::min<std::size_t>(sent + 4, host.size()); ++i)
+                    ++needed[((first + i) / (c.block_bytes / 4)) % c.vaults];
+                unsigned blocked = 0, free = 0;
+                for (unsigned v = 0; v < c.vaults; ++v) {
+                    if (!needed[v]) continue;
+                    if (e.ports[v].fifo_words + needed[v] > c.fifo_words) ++blocked;
+                    else ++free;
+                }
+                check(e.asymmetric_stall == bool(blocked && free), "split accounting");
+                coverage.split_stall |= blocked && free;
+            }
+            unsigned grants = 0, valid = 0, enqueued = 0, dispatches = 0, busy = 0;
+            for (unsigned v = 0; v < c.vaults; ++v) {
+                const auto& p = e.ports[v];
+                if (!stalled[v].empty()) {
+                    check(stalled[v].size() == p.pairs.size(), "stalled pair width");
+                    for (std::size_t i = 0; i < p.pairs.size(); ++i)
+                        check(stalled[v][i].host == p.pairs[i].host &&
+                              stalled[v][i].memory == p.pairs[i].memory, "stalled pair value");
+                }
+                if (p.accepted) stalled[v].clear();
+                else stalled[v] = p.pairs;
+                busy += p.outstanding != 0;
+                dispatched[v] += p.dispatch;
+                dispatches += p.dispatch;
+                enqueued += p.enqueued;
+                check(p.fifo_words + p.enqueued <= c.fifo_words, "pre-edge capacity");
+                check(p.outstanding <= c.outstanding, "outstanding bound");
+                if (e.capacity_stall && p.packed) coverage.local_progress = true;
+                if (p.accepted) {
+                    for (auto pair : p.pairs) {
+                        auto& indices = expected_indices[v];
+                        check(!indices.empty(), "duplicate pair");
+                        const auto i = indices.front();
+                        indices.pop_front();
+                        check(pair.host == host[i] && pair.memory == memory[i], "pair order");
+                    }
+                }
+                check(p.pairs.size() <= (c.supply_only ? 4 : c.lanes), "width");
+                retired[v] += p.mac.retire;
+                check(retired[v] <= counts[v] - expected_indices[v].size(), "early retirement");
+                valid += p.mac.result.has_value();
+                writes[v] += p.write_started;
+                if (p.partial_accepted) {
+                    if (last_return) {
+                        check(e.cycle > *last_return + c.rcl_cycles, "RCL slot reused early");
+                        if (v < last_port) coverage.reversed = true;
+                    }
+                    last_port = v;
+                    last_return = e.cycle;
+                    ++grants;
+                    check(++returns[v] == 1 && retired[v] == counts[v], "duplicate or early result");
                 }
             }
-            retired[v] += p.mac.retire;
-            valid += p.mac.result.has_value();
-            writes[v] += p.write_started;
-            if (p.partial_accepted) {
-                if (last_return) {
-                    check(e.cycle > *last_return + c.rcl_cycles, "RCL slot reused early");
-                    if (v < last_port) coverage.reversed = true;
+            coverage.concurrent |= busy > 1;
+            coverage.simultaneous |= valid > 1;
+            check(dispatches <= 1 && grants == unsigned(valid && !e.rcl_busy), "shared port");
+            if (e.host_accepted) {
+                check(offer && enqueued == std::min<std::size_t>(4, host.size() - sent), "beat count");
+                sent += enqueued;
+                offer.reset();
+            } else check(!enqueued, "partial beat");
+            if (e.result) {
+                check(last_return && e.cycle > *last_return + c.rcl_cycles, "premature final response");
+                check(*e.result == expected, "oracle mismatch");
+                ++result_stalls;
+            } else check(!result_stalls, "result disappeared");
+            if (e.result_accepted || e.supply_done) {
+                check(e.supply_done == c.supply_only && sent == host.size(), "done mode");
+                for (unsigned v = 0; v < c.vaults; ++v) {
+                    check(expected_indices[v].empty() && dispatched[v] == unsigned(counts[v] > 0),
+                          "missing pair or descriptor");
+                    check(returns[v] == unsigned(counts[v] && !c.supply_only), "result count");
+                    check(writes[v] == unsigned(counts[v] && c.write_cycles), "write count");
                 }
-                last_port = v;
-                last_return = e.cycle;
-                ++grants;
-                check(++returns[v] == 1 && retired[v] == counts[v], "duplicate or early result");
+                return;
             }
         }
-        coverage.concurrent |= busy > 1;
-        coverage.simultaneous |= valid > 1;
-        check(dispatches <= 1 && grants == unsigned(valid && !e.rcl_busy), "shared port");
-        if (e.host_accepted) {
-            check(offer && enqueued == std::min<std::size_t>(4, host.size() - sent), "beat count");
-            sent += enqueued;
-            offer.reset();
-        } else check(!enqueued, "partial beat");
-        if (e.result) {
-            check(last_return && e.cycle > *last_return + c.rcl_cycles, "premature final response");
-            check(*e.result == expected, "oracle mismatch");
-            ++result_stalls;
-        } else check(!result_stalls, "result disappeared");
-        if (e.result_accepted || e.supply_done) {
-            check(e.supply_done == c.supply_only && sent == host.size(), "done mode");
-            for (unsigned v = 0; v < c.vaults; ++v) {
-                check(expected_indices[v].empty() && dispatched[v] == unsigned(counts[v] > 0),
-                      "missing pair or descriptor");
-                check(returns[v] == unsigned(counts[v] && !c.supply_only), "result count");
-                check(writes[v] == unsigned(counts[v] && c.write_cycles), "write count");
-            }
-            return;
-        }
+        throw std::runtime_error("bounded environment timeout");
+    } catch (...) {
+        std::cerr << "start=" << start << " word=" << first << " length=" << host.size()
+                  << " V/L/W/F/B/M/A/R/write=" << c.vaults << '/' << c.lanes << '/' << c.outstanding
+                  << '/' << c.fifo_words << '/' << c.block_bytes << '/' << c.multiply_cycles << '/'
+                  << c.add_cycles << '/' << c.rcl_cycles << '/' << c.write_cycles.value_or(0)
+                  << " supply=" << c.supply_only << " hold=" << hold;
+        for (const auto& port : c.memory)
+            std::cerr << " service=" << port.latency << '/' << port.request_ii << '/' << port.response_ii;
+        std::cerr << recent << '\n';
+        throw;
     }
-    throw std::runtime_error("request timeout at edge " + std::to_string(start));
 }
 
 void system_cases() {
@@ -363,7 +394,107 @@ void arbitration_trace() {
     check(!model.active() && grants == 4, "round-robin completion");
 }
 
+void boundary_cases() {
+    Supply supply(32, 2);
+    try {
+        supply.start({std::numeric_limits<std::size_t>::max() - 3, 2});
+        throw std::runtime_error("wrapping range");
+    } catch (const std::overflow_error&) {}
+    supply.start({0, 1});
+    std::deque<std::int32_t> fifo{1};
+    WindowMemory memory(Words(8, 42), {{}, 1}, 32, 2);
+    Words short_block(7);
+    try {
+        supply.evaluate({true, &short_block}, 1, 4, true);
+        throw std::runtime_error("incomplete response");
+    } catch (const std::invalid_argument&) {}
+    for (unsigned width : {0, 5}) {
+        try {
+            supply.evaluate(memory.evaluate(0), 1, width, true);
+            throw std::runtime_error("bad sink width");
+        } catch (const std::invalid_argument&) {}
+    }
+    auto issue = supply.evaluate(memory.evaluate(0), 1, 4, true);
+    supply.commit(issue, fifo);
+    memory.commit(0, issue.inputs);
+    auto response = supply.evaluate(memory.evaluate(1), 0, 4, true);
+    check(response.received && response.pairs.empty(), "response bypass");
+    memory.commit(1, response.inputs);
+    supply.commit(response, fifo);
+    check(response.outputs.response->at(0) == 42, "expired response");
+    for (unsigned f = 0; f < 7; ++f) {
+        auto c = profile(1);
+        c.fifo_words = f;
+        try { System bad(c, {}); throw std::runtime_error("short FIFO"); }
+        catch (const std::invalid_argument&) {}
+    }
+    for (auto x : {Sum{1} << 71, std::numeric_limits<Sum>::max()}) {
+        try { checked_sum(x, 1); throw std::runtime_error("wide input accepted"); }
+        catch (const std::overflow_error&) {}
+    }
+}
+
+void independent_writes() {
+    auto c = profile(2);
+    c.write_cycles = 50;
+    System model(c, Words(16, 1));
+    model.start(0, 1);
+    for (int i = 0; i < 100 && model.active(); ++i) model.step(HostGroup{1}, true);
+    check(!model.active() && !model.idle(), "expected outstanding write");
+    const auto release = model.release();
+    model.start(28, 2);
+    bool progressed = false, resumed = false, done = false;
+    for (int i = 0; i < 150 && model.active(); ++i) {
+        const auto e = model.step(HostGroup{1, 2}, true);
+        if (e.cycle < release) {
+            check(!e.ports[0].read, "occupied port issued");
+            progressed |= e.ports[0].issue_stall && e.ports[1].read.has_value();
+        }
+        if (e.cycle == release) resumed = e.ports[0].read.has_value();
+        if (e.result_accepted) done = e.result == 3;
+    }
+    check(progressed && resumed && done, "independent write release");
+    for (unsigned i = 0; i < 60; ++i) model.step({}, true);
+    check(model.idle() && model.release() < model.cycle(), "historical release is not busy");
+}
+
+void randomized() {
+    for (unsigned seed = 30100; seed < 30228; ++seed) {
+        std::mt19937 rng(seed);
+        auto c = profile(1u << (rng() % 3));
+        c.lanes = 1u << (rng() % 3);
+        c.outstanding = 1u << (rng() % 3);
+        c.block_bytes = 32u << (rng() % 4);
+        c.fifo_words = 7 + rng() % 2;
+        c.multiply_cycles = 1 + rng() % 7;
+        c.add_cycles = 1 + rng() % 4;
+        c.rcl_cycles = 1 + rng() % 5;
+        if (seed % 2) c.write_cycles = 50;
+        for (auto& port : c.memory) {
+            port.latency = 1 + rng() % 35;
+            port.request_ii = 1 + rng() % 5;
+            port.response_ii = 1 + rng() % 5;
+        }
+        Words image(512);
+        for (auto& x : image) x = int(rng() % 100001) - 50000;
+        System model(c, image);
+        for (unsigned i = 0; i < 3; ++i) {
+            Words host(1 + rng() % 128);
+            for (auto& x : host) x = int(rng() % 100001) - 50000;
+            const unsigned offset = rng() % 256;
+            try { run_case(model, c, image, offset, host, rng); }
+            catch (...) {
+                std::cerr << "seed=" << seed << " request=" << i << '\n';
+                throw;
+            }
+        }
+    }
+}
+
 int main() {
+    independent_writes();
+    boundary_cases();
+    randomized();
     arbitration_trace();
     signed_and_service_cases();
     window_trace();

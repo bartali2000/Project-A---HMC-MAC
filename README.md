@@ -32,3 +32,14 @@ Read model/scripted_memory.hpp and its evaluate/commit implementation first. Fol
     python3 scripts/smoke.py ./build/hmc_bench > build/smoke.csv
 
 Positional arguments are mode, useful pairs, starting byte address, seed, vaults, multipliers per vault, read window, FIFO words, block bytes, read latency, request spacing, response spacing, multiply latency, local add latency, shared add latency and optional write duration. Times are synthetic cycles. Omit the last argument for writes off. The benchmark uses a 256-word input image and accepts word-aligned starts from 0 through 512 bytes. The library accepts larger backing images. The test driver exits on invalid input, timeout or mismatch.
+
+## Stabilized model
+
+Read the [review and learning guide](docs/review.md), [parameter registry](docs/HMC-MAC_Hyperparameters.md) and [CSV definitions](docs/architecture.md#benchmark-csv). Full CTest requires Git history including 595f24f. The historical test reads four source files with git show into temporary storage. It never switches branches.
+
+To repeat the same workload twice with no idle edges, append a write duration or off, then a repeat count and an idle gap. These commands use identical inputs.
+
+    ./build/hmc_bench timed 1 0 20261230 1 4 4 7 32 3 1 1 3 1 1 off 2 0
+    ./build/hmc_bench timed 1 0 20261230 1 4 4 7 32 3 1 1 3 1 1 30 2 0
+
+Use the final request's vault 0 row for cumulative rates. Every request checks its own pairs and timed result. A run stops with an error on a mismatch. The driver limits a request to 100,000 steps and the gap to 100,000 idle edges. These are harness limits.

@@ -1,5 +1,6 @@
 #include "system.hpp"
 #include <algorithm>
+#include <utility>
 #include <stdexcept>
 
 namespace hmc_mac::model {
@@ -66,8 +67,13 @@ void System::evaluate_host(SystemEdge& e, bool offered,
         if (location.vault != destinations[0]) e.split = true;
     }
     e.host_ready = true;
-    for (unsigned v = 0; v < ports_.size(); ++v)
+    bool fragment_fits = false;
+    for (unsigned v = 0; v < ports_.size(); ++v) {
+        if (!required[v]) continue;
         if (required[v] > config_.fifo_words - ports_[v].fifo.size()) e.host_ready = false;
+        else fragment_fits = true;
+    }
+    e.asymmetric_stall = offered && !e.host_ready && fragment_fits;
     e.capacity_stall = offered && !e.host_ready;
     e.host_accepted = offered && e.host_ready;
     if (e.host_accepted)
@@ -137,6 +143,7 @@ SystemEdge System::step(const std::optional<HostGroup>& host, bool result_ready)
         out.issue_stall = s.inputs.address && !s.issued;
         out.response_stall = s.outputs.response && !s.received;
         if (s.issued) out.read = s.inputs.address;
+        out.useful_words = s.useful_words;
         out.received = s.received;
         out.reader_done = s.reader_done;
         out.pairs = s.pairs;
@@ -188,6 +195,16 @@ SystemEdge System::step(const std::optional<HostGroup>& host, bool result_ready)
         e.supply_done = true;
         active_ = false;
     }
+    unsigned owners = 0;
+    for (const auto& p : ports_) {
+        owners += p.owes_result;
+        if (p.fifo.size() > config_.fifo_words || (!active_ && (!p.fifo.empty() || p.supply.active())))
+            throw std::logic_error("Invalid FIFO or incomplete supply");
+    }
+    for (const auto& descriptor : descriptors_) owners += descriptor.has_value();
+    if (delivered_ > sent_ || sent_ > length_ || (!active_ && delivered_ != length_) ||
+        (!config_.supply_only && owners != pending_))
+        throw std::logic_error("Invalid work or result count");
     ++cycle_;
     return e;
 }

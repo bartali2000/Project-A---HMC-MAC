@@ -44,3 +44,7 @@ The team's implementation brief and design review supersede the earlier open top
 ### 2026-12-30 · G1–G5 approved by the team
 
 G1 uses pre-edge credits, ordered returns and explicit service parameters. G2 waits for descriptor dispatch before ingress, tests pre-edge space, requires seven or more FIFO words and packs four or the local tail. Pair delivery accepts the whole visible prefix up to the lane limit. G3 uses registered stage boundaries, serial feedback and a non-pipelined shared adder. G4 starts local write occupancy at the last addition and releases at that edge plus the explicit duration. G5 uses software submission, streamed beats, next-edge restart after result transfer and 32/64/128/256-byte production blocks. See the [gate table](HMC-MAC_Open_Questions.md) for the tests.
+
+### 2026-12-30 · Verification note
+
+G1–G5 remain unchanged. Repeated submissions use the existing lifecycle. Lane, stage and asymmetric blocking counters are observations only. The [registry](HMC-MAC_Hyperparameters.md) separates implemented settings from research alternatives.
